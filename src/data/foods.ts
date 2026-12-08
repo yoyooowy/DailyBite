@@ -1,4 +1,4 @@
-export type Tag = "饭" | "面" | "小吃" | "快餐" | "轻食" | "硬菜" | "甜品";
+export type Tag = "饭" | "面" | "小吃" | "快餐" | "轻食" | "硬菜" | "甜品" | "自选";
 
 export interface Food {
   id: string;
@@ -370,6 +370,7 @@ export const TAG_COLORS: Record<Tag, string> = {
   轻食: "#C8F0DD",
   硬菜: "#FFD3B6",
   甜品: "#E0D4FF",
+  自选: "#FFE4C7",
 };
 
 export interface Filters {
@@ -384,12 +385,43 @@ export const DEFAULT_FILTERS: Filters = {
   budget: false,
 };
 
-/** 按当前开关过滤食物池 */
-export function applyFilters(filters: Filters): Food[] {
-  return FOODS.filter((food) => {
+/** 按开关 + 排除清单过滤食物池 */
+export function applyFilters(
+  foods: Food[],
+  filters: Filters,
+  excludedIds: string[] = [],
+): Food[] {
+  const excluded = new Set(excludedIds);
+
+  return foods.filter((food) => {
+    if (excluded.has(food.id)) return false;
     if (filters.noSpicy && food.spicy) return false;
     if (filters.hotOnly && !food.hot) return false;
     if (filters.budget && food.price > 20) return false;
     return true;
   });
+}
+
+export interface CustomFoodInput {
+  name: string;
+  emoji?: string;
+  price?: number;
+  spicy?: boolean;
+  hot?: boolean;
+}
+
+/** 用户自己加的那一道，缺省值尽量宽容：不辣、热的、价格未知（0） */
+export function createCustomFood(input: CustomFoodInput): Food {
+  const price = Number.isFinite(input.price) ? Math.round(input.price as number) : 0;
+
+  return {
+    id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    name: input.name.trim(),
+    emoji: (input.emoji ?? "").trim() || "🍽️",
+    tag: "自选",
+    note: "你自己加进来的那道",
+    price: price > 0 ? price : 0,
+    spicy: Boolean(input.spicy),
+    hot: input.hot !== false,
+  };
 }

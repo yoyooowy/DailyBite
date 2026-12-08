@@ -57,9 +57,28 @@ export default function ResultModal({ food, onClose, onAgain }: ResultModalProps
           <span className="modal-tag" style={{ background: TAG_COLORS[food.tag] }}>
             {food.tag}
           </span>
-          <span className="modal-price">大概 ¥{food.price}</span>
+          <span className="modal-price">{food.price > 0 ? `大概 ¥${food.price}` : "价格未知"}</span>
         </div>
         <p className="modal-note">{food.note}</p>
+
+        <div className="modal-search">
+          <a
+            className="search-link"
+            href={`https://www.meituan.com/s/${encodeURIComponent(food.name)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            附近有吗？美团搜
+          </a>
+          <a
+            className="search-link"
+            href={`https://uri.amap.com/search?keyword=${encodeURIComponent(food.name)}&src=web`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            高德看附近
+          </a>
+        </div>
 
         <div className="modal-actions">
           <button type="button" className="btn btn--ghost" onClick={onAgain}>

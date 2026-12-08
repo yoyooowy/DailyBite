@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Reel from "./components/Reel";
 import ResultModal from "./components/ResultModal";
-import { applyFilters, DEFAULT_FILTERS, FOODS, type Filters, type Food } from "./data/foods";
+import SettingsPanel from "./components/SettingsPanel";
+import {
+  applyFilters,
+  createCustomFood,
+  DEFAULT_FILTERS,
+  FOODS,
+  type CustomFoodInput,
+  type Filters,
+  type Food,
+} from "./data/foods";
 
 const STORAGE_KEY = "daily-bite:v1";
 const HISTORY_LIMIT = 4;
@@ -14,32 +23,53 @@ const FILTER_CHIPS: Array<{ key: keyof Filters; icon: string; label: string }> =
 
 interface Persisted {
   count: number;
-  historyIds: string[];
+  history?: Food[];
+  /** 旧版本只存 id，保留兼容 */
+  historyIds?: string[];
   filters: Filters;
+  excludedIds: string[];
+  customFoods: Food[];
 }
 
-function readStore(): { count: number; history: Food[]; filters: Filters } {
+function readStore() {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { count: 0, history: [], filters: DEFAULT_FILTERS };
+    if (!raw) {
+      return {
+        count: 0,
+        history: [] as Food[],
+        filters: DEFAULT_FILTERS,
+        excludedIds: [] as string[],
+        customFoods: [] as Food[],
+      };
+    }
 
     const parsed = JSON.parse(raw) as Partial<Persisted>;
-    const history = (parsed.historyIds ?? [])
+    const customFoods = Array.isArray(parsed.customFoods) ? parsed.customFoods : [];
+    const legacy = (parsed.historyIds ?? [])
       .map((id) => FOODS.find((food) => food.id === id))
       .filter((food): food is Food => Boolean(food));
 
     return {
       count: typeof parsed.count === "number" ? parsed.count : 0,
-      history,
+      history: Array.isArray(parsed.history) ? parsed.history : legacy,
       filters: { ...DEFAULT_FILTERS, ...parsed.filters },
+      excludedIds: Array.isArray(parsed.excludedIds) ? parsed.excludedIds : [],
+      customFoods,
     };
   } catch {
-    return { count: 0, history: [], filters: DEFAULT_FILTERS };
+    return {
+      count: 0,
+      history: [] as Food[],
+      filters: DEFAULT_FILTERS,
+      excludedIds: [] as string[],
+      customFoods: [] as Food[],
+    };
   }
 }
 
 export default function App() {
-  const initial = useMemo(readStore, []);
+  const [initial] = useState(readStore);
 
   const [spinToken, setSpinToken] = useState(0);
   const [target, setTarget] = useState<Food | null>(null);
@@ -48,13 +78,21 @@ export default function App() {
   const [history, setHistory] = useState<Food[]>(initial.history);
   const [count, setCount] = useState(initial.count);
   const [filters, setFilters] = useState<Filters>(initial.filters);
+  const [excludedIds, setExcludedIds] = useState<string[]>(initial.excludedIds);
+  const [customFoods, setCustomFoods] = useState<Food[]>(initial.customFoods);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const spinningRef = useRef(false);
   const targetRef = useRef<Food | null>(null);
-  const resultRef = useRef<Food | null>(null);
 
-  /** 筛选后的池子：抽签只从这里挑，转盘的滚动画面也用这一份 */
-  const pool = useMemo(() => applyFilters(filters), [filters]);
+  /** 默认菜单 + 用户自己加的 */
+  const allFoods = useMemo(() => [...FOODS, ...customFoods], [customFoods]);
+
+  /** 抽签池：先按口味开关筛，再排掉「不吃的」 */
+  const pool = useMemo(
+    () => applyFilters(allFoods, filters, excludedIds),
+    [allFoods, filters, excludedIds],
+  );
   const empty = pool.length === 0;
 
   const spin = useCallback(() => {
@@ -74,12 +112,29 @@ export default function App() {
     setFilters((previous) => ({ ...previous, [key]: !previous[key] }));
   }, []);
 
+  const toggleExclude = useCallback((id: string) => {
+    setExcludedIds((previous) =>
+      previous.includes(id) ? previous.filter((item) => item !== id) : [...previous, id],
+    );
+  }, []);
+
+  const addCustom = useCallback((input: CustomFoodInput) => {
+    const food = createCustomFood(input);
+    if (!food.name) return;
+    setCustomFoods((previous) => [...previous, food]);
+  }, []);
+
+  const removeCustom = useCallback((id: string) => {
+    setCustomFoods((previous) => previous.filter((food) => food.id !== id));
+    setExcludedIds((previous) => previous.filter((item) => item !== id));
+    setHistory((previous) => previous.filter((food) => food.id !== id));
+  }, []);
+
   const handleSettled = useCallback(() => {
     const picked = targetRef.current;
     if (!picked) return;
 
     spinningRef.current = false;
-    resultRef.current = picked;
     setSpinning(false);
     setResult(picked);
     setCount((value) => value + 1);
@@ -89,7 +144,6 @@ export default function App() {
   }, []);
 
   const closeResult = useCallback(() => {
-    resultRef.current = null;
     setResult(null);
   }, []);
 
@@ -98,14 +152,14 @@ export default function App() {
     spin();
   }, [closeResult, spin]);
 
-  /** 空格 / 回车也能抽，别让用户非得找鼠标 */
+  /** 空格 / 回车也能抽，弹窗或抽屉打开时不响应 */
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
       if (event.code !== "Space" && event.key !== "Enter") return;
 
       const el = event.target;
       if (el instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)) return;
-      if (resultRef.current) return;
+      if (result || settingsOpen) return;
 
       event.preventDefault();
       spin();
@@ -113,17 +167,22 @@ export default function App() {
 
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [spin]);
+  }, [spin, result, settingsOpen]);
 
-  /** 只存 id，食物信息以代码为准，避免旧数据结构残留 */
   useEffect(() => {
-    const payload: Persisted = { count, historyIds: history.map((food) => food.id), filters };
+    const payload: Persisted = {
+      count,
+      history,
+      filters,
+      excludedIds,
+      customFoods,
+    };
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       /* 无痕模式下写不进去，忽略即可 */
     }
-  }, [count, history, filters]);
+  }, [count, history, filters, excludedIds, customFoods]);
 
   const petals = useMemo(
     () =>
@@ -170,7 +229,16 @@ export default function App() {
           <span className="dot dot--pink" />
           <span className="dot dot--butter" />
           <span className="dot dot--mint" />
-          <span className="machine-label">今日のメニュー</span>
+          <button
+            type="button"
+            className="bar-btn"
+            onClick={() => setSettingsOpen(true)}
+            disabled={spinning}
+          >
+            <span aria-hidden="true">⚙️</span>
+            我的口味
+            {excludedIds.length > 0 && <b>{excludedIds.length}</b>}
+          </button>
         </div>
 
         <Reel spinToken={spinToken} target={target} pool={pool} onSettled={handleSettled} />
@@ -194,7 +262,7 @@ export default function App() {
           </div>
           <p className="filter-hint">
             {empty
-              ? "这三个条件同时满足的菜还没被发明出来…"
+              ? "条件卡太死了，去「我的口味」放几道回来吧"
               : `符合条件 ${pool.length} 道`}
           </p>
         </div>
@@ -223,7 +291,7 @@ export default function App() {
               <li key={`${food.id}-${index}`}>
                 <span aria-hidden="true">{food.emoji}</span>
                 {food.name}
-                <em>¥{food.price}</em>
+                {food.price > 0 && <em>¥{food.price}</em>}
               </li>
             ))}
           </ul>
@@ -239,6 +307,17 @@ export default function App() {
       </p>
 
       <ResultModal food={result} onClose={closeResult} onAgain={spinAgain} />
+
+      {settingsOpen && (
+        <SettingsPanel
+          foods={allFoods}
+          excludedIds={excludedIds}
+          onToggleExclude={toggleExclude}
+          onAdd={addCustom}
+          onRemoveCustom={removeCustom}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
     </div>
   );
 }
