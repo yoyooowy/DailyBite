@@ -610,7 +610,7 @@ body {
 }
 
 .modal-note {
-  margin: 14px 0 22px;
+  margin: 14px 0 12px;
   font-size: 14px;
   color: var(--ink-soft);
 }
@@ -987,16 +987,50 @@ body {
 
 .search-link {
   padding: 7px 12px;
+  font: inherit;
   font-size: 12px;
+  line-height: 1.2;
   color: #6b4a52;
   text-decoration: none;
   background: #fff6f0;
   border: 2px solid #ffe0cf;
   border-radius: 999px;
+  cursor: pointer;
 }
 
 .search-link:hover {
   background: #ffefe4;
+}
+
+.modal-apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  justify-content: center;
+  margin: 0 0 8px;
+}
+
+.app-link {
+  padding: 2px 4px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--ink-soft);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.app-link:hover {
+  color: var(--ink);
+}
+
+.modal-hint {
+  min-height: 16px;
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--pink-deep);
 }
 
 /* ===== 小屏 ===== */
