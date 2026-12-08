@@ -105,7 +105,6 @@ export default function ResultModal({ food, onClose, onAgain }: ResultModalProps
           >
             在美团 App 里搜
           </button>
-          <span className="app-hint">淘宝闪购：复制菜名后粘贴搜索</span>
         </div>
 
         <p className="modal-hint" role="status" aria-live="polite">
