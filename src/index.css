@@ -1026,6 +1026,11 @@ body {
   color: var(--ink);
 }
 
+.app-hint {
+  font-size: 11px;
+  color: #bda9af;
+}
+
 .modal-hint {
   min-height: 16px;
   margin: 0 0 10px;

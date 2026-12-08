@@ -47,7 +47,6 @@ export default function ResultModal({ food, onClose, onAgain }: ResultModalProps
   const keyword = encodeURIComponent(food.name);
   const amapUrl = `https://uri.amap.com/search?keyword=${keyword}&src=web`;
   const meituanScheme = `imeituan://www.meituan.com/search?q=${keyword}`;
-  const elemeScheme = `eleme://search?keyword=${keyword}`;
 
   const handleCopy = async () => {
     const ok = await copyText(food.name);
@@ -106,15 +105,7 @@ export default function ResultModal({ food, onClose, onAgain }: ResultModalProps
           >
             在美团 App 里搜
           </button>
-          <button
-            type="button"
-            className="app-link"
-            onClick={() =>
-              openScheme(elemeScheme, () => showHint("没打开饿了么？先复制菜名去 App 里搜"))
-            }
-          >
-            在饿了么里搜
-          </button>
+          <span className="app-hint">淘宝闪购：复制菜名后粘贴搜索</span>
         </div>
 
         <p className="modal-hint" role="status" aria-live="polite">
